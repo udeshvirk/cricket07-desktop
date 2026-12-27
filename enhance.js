@@ -51,6 +51,50 @@
     held.clear();
   });
 
+  // ---- faster shaders on newer Chromium (no change to the picture)
+  // Chromium 156's shader translator for the Mac guards every 'return' inside a 'switch' with a check the graphics
+  // driver can't optimise away. The game's pixel shader picks its colour operations that way for every pixel, which
+  // made drawing with 4x anti-aliasing about four times slower. A function that ends in such a switch is rewritten
+  // to keep the result in a variable and return it once, at the end. Any function laid out differently is left as it is.
+  const closing = (code, open) => {   // the position of the brace that closes the one at 'open'
+    for (let i = open, depth = 0; i < code.length; i++) {
+      if (code[i] === '{') depth++;
+      else if (code[i] === '}' && --depth === 0) return i;
+    }
+    return -1;
+  };
+  function singleReturn(code) {
+    if (/\/\*/.test(code)) return code;
+    const plain = code.replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length));   // same positions, no comments
+    let out = '', at = 0;
+    for (const m of plain.matchAll(/\bfn\s+\w+\s*\([^{}]*\)\s*->\s*([\w<>]+)\s*\{/g)) {
+      const open = m.index + m[0].length - 1, end = closing(plain, open);
+      if (end < 0) return code;
+      const body = plain.slice(open + 1, end), sw = body.search(/\bswitch\b/);
+      if (sw < 0 || /\breturn\b/.test(body.slice(0, sw))) continue;
+      const swOpen = body.indexOf('{', sw), swEnd = closing(body, swOpen);
+      if (swEnd < 0 || body.slice(swEnd + 1).trim()) continue;   // the switch has to be the last thing in the function
+      // every case has to be a plain block with its one 'return' as the last statement
+      let ok = true, cases = 0;
+      const rest = body.slice(swOpen + 1, swEnd).replace(/(?:case\s+[\w\s,]+|default)\s*:?\s*\{([^{}]*)\}/g, (c, block) => {
+        cases++;
+        if (!/^(?:(?!\breturn\b)[^])*\breturn\b[^;]+;\s*$/.test(block)) ok = false;
+        return '';
+      });
+      if (!ok || !cases || rest.trim() || !/\bdefault\b/.test(body)) continue;
+      out += code.slice(at, open + 1) + ` var c07_result: ${m[1]};` + body.replace(/\breturn\b/g, 'c07_result =') + ' return c07_result; ';
+      at = end;
+    }
+    return out + code.slice(at);
+  }
+  if (q.get('shaders') !== '0') {   // ?shaders=0: tests only
+    const createModule = GPUDevice.prototype.createShaderModule;
+    GPUDevice.prototype.createShaderModule = function (d) {
+      if (d && typeof d.code === 'string' && d.code.includes('switch')) d = { ...d, code: singleReturn(d.code) };
+      return createModule.call(this, d);
+    };
+  }
+
   // ---- sharper textures
   const createSampler = GPUDevice.prototype.createSampler;
   GPUDevice.prototype.createSampler = function (d = {}) {

@@ -17,7 +17,7 @@ const STATE = () => path.join(app.getPath('userData'), 'updates.json');
 const readState = () => {
   let s;
   try { s = JSON.parse(fs.readFileSync(STATE(), 'utf8')); } catch { return {}; }
-  if (s.app?.version) s.app.available = newer(s.app.version, app.getVersion());
+  if (s.app?.version) s.app.available = !s.app.needs && newer(s.app.version, app.getVersion());
   return s;
 };
 const writeState = (s) => fs.writeFileSync(STATE(), JSON.stringify(s, null, 2));
@@ -35,7 +35,10 @@ async function checkApp() {
   if (!res.ok) throw new Error(`GitHub: HTTP ${res.status}`);
   const r = await res.json();
   const version = String(r.tag_name || '').replace(/^v/, '');
-  return { version, url: r.html_url, available: newer(version, app.getVersion()) };
+  // the release notes say the oldest macOS it runs on ("Needs macOS 13"): an older Mac isn't offered an app it can't open
+  const min = process.platform === 'darwin' && /needs macOS (\d+)/i.exec(r.body || '');
+  const runs = !min || parseInt(process.getSystemVersion(), 10) >= +min[1];
+  return { version, url: r.html_url, available: runs && newer(version, app.getVersion()), ...(runs ? {} : { needs: +min[1] }) };
 }
 
 const md5 = (file) => { try { return crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
