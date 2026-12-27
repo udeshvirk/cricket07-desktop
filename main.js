@@ -341,8 +341,10 @@ async function startGame(beforePlay) {
   // a running game keeps the page too busy to navigate away, so end its process first
   if (win.webContents.getURL()) endPage();
   applied = settings();
-  diagnostics.log('starting the game:', gfxQuery(applied) || '(default graphics)');
-  await win.loadURL(START_URL + '?' + gfxQuery(applied)).catch((err) => diagnostics.log('page load:', err.message));
+  // safe graphics: leave out the heaviest extras too (4× MSAA, texture upscale), so they can't be what stops the picture
+  const query = gfxQuery(diagnostics.level() > 0 ? { ...applied, msaa: false, upscale: false } : applied);
+  diagnostics.log('starting the game:', query || '(default graphics)');
+  await win.loadURL(START_URL + '?' + query).catch((err) => diagnostics.log('page load:', err.message));
   logAdapter();
   let lastStatus = '';
   for (;;) {
