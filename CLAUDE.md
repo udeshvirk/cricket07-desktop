@@ -64,6 +64,8 @@ Skip intro = rename OPFS `Data/eaep.vp6` → `eaep.vp6.skip` before the game sta
   inside a `switch` (`tint_volatile_zero` in the dumped Metal code). `singleReturn()` in enhance.js rewrites those functions
   in the game's shader (same maths, checked bit for bit; `?shaders=0` turns it off for tests). To see the generated code:
   `--enable-dawn-features=dump_shaders,disable_symbol_renaming`. Electron 44+ needs macOS 13.
+- Electron 45 cancels a page load that starts before the old page's process is gone, so Restart Game, Restore Saves and engine
+  updates never came back: `endPage()` waits for `render-process-gone`. The Windows test now includes a restart.
 - GPU timings: other programs (a video, another test) skew them, so alternate the versions, check a control before and after, and
   use WebGPU timestamps per pass, not `onSubmittedWorkDone`. Per-frame ms at a capped 60 fps also shifts with the GPU's clock.
 - Release notes that say "Needs macOS N" stop older Macs being offered the release (`updates.js`, from 1.11.0).

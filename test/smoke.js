@@ -113,7 +113,12 @@ app.on('browser-window-created', (_e, win) => {
         if (!sw) fail('Settings window did not open with the keyboard shortcut');
         else {
           log('settings window opened');
-          fs.writeFileSync(path.join(OUT, `${String(++shotN).padStart(2, '0')}-settings.png`), (await sw.webContents.capturePage()).toPNG());
+          let pic = null;   // software graphics: a capture can fail while the machine is busy, so try a few times
+          for (let i = 1; i <= 5 && !pic; i++) {
+            try { pic = await sw.webContents.capturePage(); } catch (err) { log('settings picture, try', i, err.message); await sleep(2000); }
+          }
+          if (pic && !pic.isEmpty()) fs.writeFileSync(path.join(OUT, `${String(++shotN).padStart(2, '0')}-settings.png`), pic.toPNG());
+          else fail('no picture of the Settings window');
           await sw.webContents.executeJavaScript(`document.querySelector('[data-action=close]').click()`).catch(() => {});
           await sleep(1500);
         }
@@ -131,7 +136,14 @@ app.on('browser-window-created', (_e, win) => {
         // 7. save backups folder
         const backups = path.join(app.getPath('documents'), `${app.getName()} Saves`);
         log('save backups folder exists:', fs.existsSync(backups));
-        // 8. The engine stopping by itself (its sound loop can crash it on slow machines, often at Quit in the
+        // 8. Restart Game brings the game back
+        await key(win, 'R', [MOD]);
+        let back = false;
+        for (let i = 0; i < 120 && !back; i++) { await sleep(1000); back = (await state(win)) === 'GAME RUNNING'; }
+        if (back) log('the game came back after Restart Game');
+        else fail('the game did not come back after Restart Game');
+        await sleep(5000); await shot(win, 'restarted');
+        // 9. The engine stopping by itself (its sound loop can crash it on slow machines, often at Quit in the
         // game's menu) must show 'The game has stopped', and Esc there must close the app. Driving the game's
         // menus to Quit isn't reliable here (fresh profiles open other screens, slow frames drop keys), so if the
         // engine is still running, its crash message is logged by hand.

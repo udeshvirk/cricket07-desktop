@@ -339,7 +339,7 @@ let applied = {};   // the settings the running game started with
 async function startGame(beforePlay) {
   gameStopped = false;
   // a running game keeps the page too busy to navigate away, so end its process first
-  if (win.webContents.getURL()) endPage();
+  if (win.webContents.getURL()) await endPage();
   applied = settings();
   // safe graphics: leave out the heaviest extras too (4× MSAA, texture upscale), so they can't be what stops the picture
   const query = gfxQuery(diagnostics.level() > 0 ? { ...applied, msaa: false, upscale: false } : applied);
@@ -435,11 +435,21 @@ async function applyNamesSetting() {
 }
 
 // Ends the page's process on purpose (to restart the game or work on its storage).
-let endedAt = 0;
+// Wait for it before loading the next page: Electron 45 cancels a page load that starts while the old process is
+// still going away (ERR_FAILED, and the game never comes back).
+let endedAt = 0, ending = null;
 function endPage() {
-  if (win.webContents.isCrashed()) return;
+  if (ending) return ending;
+  const wc = win.webContents;
+  if (wc.isCrashed()) return Promise.resolve();
   endedAt = Date.now();
-  win.webContents.forcefullyCrashRenderer();
+  ending = new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); wc.off('render-process-gone', done); setImmediate(() => { ending = null; resolve(); }); };
+    const timer = setTimeout(done, 3000);
+    wc.on('render-process-gone', done);
+    wc.forcefullyCrashRenderer();
+  });
+  return ending;
 }
 
 // The engine can stop by itself: on slow machines its sound system can get stuck in a loop and crash, often
@@ -635,7 +645,7 @@ ipcMain.handle('settings:action', async (e, name) => {
         close();
         // With the game stopped, put the game data back to the exact original (real names are re-applied as
         // the game starts). Otherwise its changed size makes the new launcher download it all again.
-        endPage();
+        await endPage();
         await win.loadURL(`${SCHEME}://app/blank.html`).catch(() => {});
         await names(win, 'original').catch(() => {});
         startGame();
