@@ -445,7 +445,7 @@ function endPage() {
   endedAt = Date.now();
   ending = new Promise((resolve) => {
     const done = () => { clearTimeout(timer); wc.off('render-process-gone', done); setImmediate(() => { ending = null; resolve(); }); };
-    const timer = setTimeout(done, 3000);
+    const timer = setTimeout(done, 30000);   // a slow PC can take 10 seconds
     wc.on('render-process-gone', done);
     wc.forcefullyCrashRenderer();
   });
@@ -511,7 +511,7 @@ function createWindow() {
   });
   // the page's process ended without being asked to (out of memory, a crash): same message, on a plain page
   win.webContents.on('render-process-gone', (_e, d) => {
-    if (Date.now() - endedAt < 5000 || d.reason === 'clean-exit') return;
+    if (ending || Date.now() - endedAt < 5000 || d.reason === 'clean-exit') return;
     gameStopped = false;
     win.loadURL(`${SCHEME}://app/blank.html`).then(() => showStopped('page process ' + d.reason)).catch(() => {});
   });
