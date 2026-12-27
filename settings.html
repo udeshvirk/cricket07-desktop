@@ -59,6 +59,8 @@
   .sw input:focus-visible + span { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
   /* keyboard use (Tab): the focused row and button stand out */
   .row:has(input:focus-visible) { background: rgba(52, 184, 102, .1); }
+  select { font: inherit; border-radius: 9px; padding: 6px 10px; border: 1px solid var(--line); background: #1a2a1e; color: var(--fg); }
+  .row:has(select:focus-visible) { background: rgba(52, 184, 102, .1); }
   button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
   button { font: inherit; cursor: pointer; border-radius: 9px; padding: 7px 14px; border: 1px solid var(--line);
     background: #1a2a1e; color: var(--fg); }
@@ -161,13 +163,15 @@
   </div>
 </main>
 <script>
-  // [setting, title, hint, needs a restart]; each list fills one card
+  // [setting, title, hint, needs a restart, choices (a list instead of a switch; the value is its number)]; each list fills one card
   const TEAMS = [
     ['realNames', 'Real player names', 'Real names for the 394 players the game gave made-up names (S.Tendehar becomes S.Tendulkar).', true],
     ['squads2026', 'Current squads (2026)', 'Kohli, Bumrah, Root, Babar and today\'s other players for the 10 main teams. Switch off for the original 2006 squads.', true],
     ['legends2006', 'Legends teams', 'With current squads on: a Legends category (in place of Australian State) with the 10 teams as they were in 2006, like India Legends with Tendulkar and Dravid.', true],
   ];
   const GAMEPLAY = [
+    ['challenge', 'Challenge', 'Makes your batting harder: mistimed shots miss or edge the ball more often, and pitches are livelier for both teams. Combine it with the game\'s own difficulty.', true,
+      ['Normal', 'Tough', 'Very tough']],
     ['realEdges', 'Realistic edges', 'Mistimed shots find the edge more often and well-timed ones less, for you and the CPU, in every format. The CPU no longer edges less on harder difficulties.', true],
     ['realOuts', 'Realistic dismissals', 'Mistimed shots are beaten more often (bowled, LBW, bat-pad catches) and well-timed ones less. The CPU is easier to get out on easy difficulties; you are on hard ones.', true],
     ['realPitches', 'Livelier pitches', 'Dusty pitches turn more and keep low for fast bowlers; green and damp pitches help seam bowlers more.', true],
@@ -207,18 +211,22 @@
       ? '<kbd>⌘,</kbd> settings · <kbd>⌘⇧S</kbd> screenshot · <kbd>⌘K</kbd> keyboard help · <kbd>⌃⌘F</kbd> full screen'
       : '<kbd>Ctrl+,</kbd> settings · <kbd>Ctrl+Shift+S</kbd> screenshot · <kbd>Ctrl+K</kbd> keyboard help · <kbd>F11</kbd> full screen';
     const rows = {};
-    const deps = () => { for (const [k, need] of Object.entries(NEEDS)) rows[k]?.classList.toggle('off', !cur[need]); };
+    const deps = () => {
+      for (const [k, need] of Object.entries(NEEDS)) rows[k]?.classList.toggle('off', !cur[need]);
+      rows.realPitches?.classList.toggle('off', !!cur.challenge);   // Challenge sets the pitches itself
+    };
     for (const [list, id] of CARDS)
-    for (const [key, title, hint, next] of list) {
+    for (const [key, title, hint, next, choices] of list) {
       const row = document.createElement('label');
       row.className = 'row';
       row.innerHTML = `<div class="text"><b>${title}${next ? '<span class="tag">restart</span>' : ''}</b><small>${hint}</small></div>
-        <span class="sw"><input type="checkbox"><span></span></span>`;
-      const input = row.querySelector('input');
-      input.checked = !!cur[key];
+        ${choices ? `<select>${choices.map((c, i) => `<option value="${i}">${c}</option>`).join('')}</select>`
+          : '<span class="sw"><input type="checkbox"><span></span></span>'}`;
+      const input = row.querySelector('input, select');
+      if (choices) input.value = +cur[key] || 0; else input.checked = !!cur[key];
       input.onchange = () => {
-        cur[key] = input.checked;
-        window.c07.set(key, input.checked);
+        cur[key] = choices ? +input.value : input.checked;
+        window.c07.set(key, cur[key]);
         deps();
         restart.classList.toggle('show', needsRestart(cur));
       };
@@ -260,7 +268,7 @@
   function showUpdates(u) {
     const a = document.getElementById('app-status');
     a.textContent = u.app?.available ? `Version ${u.app.version} is available (you have ${u.appVersion}).`
-      : `Version ${u.appVersion}${u.app ? ', the latest.' : '.'}`;
+      : `Version ${u.appVersion}${u.app?.needs ? `. Newer versions need macOS ${u.app.needs}.` : u.app ? ', the latest.' : '.'}`;
     document.getElementById('app-download').classList.toggle('hidden', !u.app?.available);
     const e = document.getElementById('engine-status');
     e.textContent = u.engineError ? u.engineError : u.engineBusy ? 'Updating…' : u.engine?.available

@@ -14,7 +14,10 @@
 // Realistic dismissals: a mistimed shot is beaten more often, a well-timed one less; the CPU is easier to get out on
 // easy difficulties, you are on hard ones. (Raising the CPU's misses to 20 made it lose 9 wickets for 6 runs.)
 //
-// Runs in the page (passed in as source text by names.js), so it uses no Node or browser APIs.
+// Challenge (setting challenge: 0 Normal, 1 Tough, 2 Very tough) makes your batting harder: it replaces the Human rows of
+// these three tables with stronger ones and makes pitches livelier. The CPU's rows still follow the two switches.
+//
+// The patch functions run in the page (passed in as source text by names.js), so they use no Node or browser APIs.
 const EDGES_ENTRY = 'd660f1d880cacf893fe0b4b72421b50a.xml';
 
 // [Start, Early, Ideal, Late, End] per difficulty
@@ -70,8 +73,8 @@ const BATPAD_TUNING = {
   },
 };
 
-// One of these tables (edges, misses, bat-pads) with TUNING's values (bytes in, bytes out), or null if the file isn't laid out as expected
-// (then the original stays).
+// One of these tables (edges, misses, bat-pads) with TUNING's values (bytes in, bytes out), or null if the file isn't laid
+// out as expected (then the original stays). Human or CPU left out of TUNING: those rows stay as they are.
 function edgesPatch(bytes, TUNING) {
   let text = '';
   for (let i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
@@ -83,6 +86,7 @@ function edgesPatch(bytes, TUNING) {
     const m = /^(\s*)<(Very_Easy|Easy|Medium|Hard|Very_Hard)\s[^>]*\/>(\r?)$/.exec(line);
     if (!m || !who) return line;
     rows++;
+    if (!TUNING[who]) return line;
     const v = TUNING[who][m[2]];
     return `${m[1]}<${m[2]} ${ZONES.map((z, k) => `${z} = "${v[k]}"`).join(' ')} />${m[3]}`;
   }).join('\n');
@@ -180,5 +184,69 @@ function weatherPatch(bytes, TUNING) {
   return res;
 }
 
-if (typeof module !== 'undefined') module.exports = { WEATHER_ENTRY, WEATHER_TUNING, weatherPatch, EDGES_ENTRY, EDGE_TUNING, MISSES_ENTRY, MISS_TUNING, BATPAD_ENTRY, BATPAD_TUNING, edgesPatch,
+// Challenge: your batting per level (Tough, Very tough), and the pitches
+const CHALLENGE = [null, {
+  edges: {
+    Very_Easy: [0.25, -0.05, -0.5, -0.05, 0.25],
+    Easy: [0.5, 0.15, -0.32, 0.15, 0.5],
+    Medium: [0.85, 0.43, -0.12, 0.43, 0.85],
+    Hard: [1.25, 0.7, 0.03, 0.7, 1.25],
+    Very_Hard: [1.55, 0.9, 0.13, 0.9, 1.55],
+  },
+  misses: {
+    Very_Easy: [0.9, 0.4, -0.3, 0.4, 0.9],
+    Easy: [1.5, 0.8, -0.15, 0.8, 1.5],
+    Medium: [2.3, 1.35, 0, 1.35, 2.3],
+    Hard: [3.1, 1.9, 0.2, 1.9, 3.1],
+    Very_Hard: [3.8, 2.4, 0.35, 2.4, 3.8],
+  },
+  batpad: {
+    Very_Easy: [0.3, 0.1, -0.25, 0.1, 0.3],
+    Easy: [0.6, 0.28, -0.1, 0.28, 0.6],
+    Medium: [0.9, 0.45, 0, 0.45, 0.9],
+    Hard: [1.25, 0.68, 0.1, 0.68, 1.25],
+    Very_Hard: [1.55, 0.9, 0.15, 0.9, 1.55],
+  },
+  pitch: PITCH_TUNING,
+}, {
+  edges: {
+    Very_Easy: [0.4, 0.1, -0.4, 0.1, 0.4],
+    Easy: [0.7, 0.3, -0.2, 0.3, 0.7],
+    Medium: [1.1, 0.6, 0, 0.6, 1.1],
+    Hard: [1.6, 0.9, 0.15, 0.9, 1.6],
+    Very_Hard: [2, 1.2, 0.25, 1.2, 2],
+  },
+  misses: {
+    Very_Easy: [1.2, 0.6, -0.2, 0.6, 1.2],
+    Easy: [2, 1.1, 0, 1.1, 2],
+    Medium: [3, 1.8, 0.2, 1.8, 3],
+    Hard: [4, 2.5, 0.4, 2.5, 4],
+    Very_Hard: [5, 3.2, 0.6, 3.2, 5],
+  },
+  batpad: {
+    Very_Easy: [0.4, 0.2, -0.2, 0.2, 0.4],
+    Easy: [0.8, 0.4, 0, 0.4, 0.8],
+    Medium: [1.2, 0.6, 0.1, 0.6, 1.2],
+    Hard: [1.6, 0.9, 0.2, 0.9, 1.6],
+    Very_Hard: [2, 1.2, 0.3, 1.2, 2],
+  },
+  pitch: {
+    spinTurn: { Dusty: 1.5, Normal: 1.1 },
+    seam: { Green: 1.5, Damp: 1.3, Normal: 1.1 },
+    paceBounce: { Dusty: -0.08, Green: 0.05 },
+  },
+}];
+
+// The tables' values for these settings (edges, outs, pitch switches and the challenge level); null = the original table
+function tunings(want) {
+  const c = CHALLENGE[want.challenge] || null;
+  const table = (on, base, mine) => {
+    const t = { ...(on ? base : {}), ...(c ? { Human: c[mine] } : {}) };
+    return t.Human || t.CPU ? t : null;
+  };
+  return { edges: table(want.edges, EDGE_TUNING, 'edges'), misses: table(want.outs, MISS_TUNING, 'misses'),
+    batpad: table(want.outs, BATPAD_TUNING, 'batpad'), pitch: c ? c.pitch : want.pitch ? PITCH_TUNING : null };
+}
+
+if (typeof module !== 'undefined') module.exports = { CHALLENGE, tunings, WEATHER_ENTRY, WEATHER_TUNING, weatherPatch, EDGES_ENTRY, EDGE_TUNING, MISSES_ENTRY, MISS_TUNING, BATPAD_ENTRY, BATPAD_TUNING, edgesPatch,
   PITCH_ENTRY, PITCH_TUNING, pitchPatch, SIXES_ENTRY, SIXES_TUNING, sixesPatch };

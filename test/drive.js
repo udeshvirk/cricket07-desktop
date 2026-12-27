@@ -16,6 +16,7 @@ const pkg = require('../package.json');
 app.setName(pkg.productName);
 app.getVersion = () => pkg.version;
 app.setPath('userData', path.resolve(process.env.UD));
+for (const d of ['documents', 'pictures']) app.setPath(d, OUT);   // not the player's own backups and screenshots
 const realExit = app.exit.bind(app);
 app.exit = (code) => { log('APP.EXIT called', code); setTimeout(() => realExit(code), 500); };
 require('../main.js');

@@ -11,14 +11,13 @@ const path = require('path');
 const NAMES = JSON.parse(fs.readFileSync(path.join(__dirname, 'real-names.json'), 'utf8'));
 const SQUADS = JSON.parse(fs.readFileSync(path.join(__dirname, 'squads-2026.json'), 'utf8'));
 const { applySquads, legendsPatch, renameFsh, tintFsh, FAST_BOWLERS, fastBowlersPatch } = require('./squads');
-const { EDGES_ENTRY, EDGE_TUNING, MISSES_ENTRY, MISS_TUNING, BATPAD_ENTRY, BATPAD_TUNING, edgesPatch,
-  PITCH_ENTRY, PITCH_TUNING, pitchPatch, SIXES_ENTRY, SIXES_TUNING, sixesPatch, WEATHER_ENTRY, WEATHER_TUNING, weatherPatch } = require('./gameplay');
-// Fingerprint of the edge tuning: a game patched with older values is rebuilt when it changes
-const ED_VER = require('crypto').createHash('md5').update(JSON.stringify(EDGE_TUNING) + edgesPatch.toString()).digest('hex').slice(0, 8);
-// Same for the misses and bat-pad tunings (Realistic dismissals)
-const OUT_VER = require('crypto').createHash('md5').update(JSON.stringify([MISS_TUNING, BATPAD_TUNING]) + edgesPatch.toString()).digest('hex').slice(0, 8);
-// ... and the pitch and six-hitting tunings
-const PI_VER = require('crypto').createHash('md5').update(JSON.stringify(PITCH_TUNING) + pitchPatch.toString()).digest('hex').slice(0, 8);
+const { tunings, EDGES_ENTRY, MISSES_ENTRY, BATPAD_ENTRY, edgesPatch, PITCH_ENTRY, pitchPatch, SIXES_ENTRY, SIXES_TUNING, sixesPatch, WEATHER_ENTRY, WEATHER_TUNING, weatherPatch } = require('./gameplay');
+// Fingerprints of the edge, misses + bat-pad and pitch values in use (switches and Challenge level): a game patched
+// with other values is rebuilt when they change
+const print = (values, code) => require('crypto').createHash('md5').update(JSON.stringify(values) + code.toString()).digest('hex').slice(0, 8);
+const versions = (t) => ({ edges: t.edges ? print(t.edges, edgesPatch) : false,
+  outs: t.misses ? print([t.misses, t.batpad], edgesPatch) : false, pitch: t.pitch ? print(t.pitch, pitchPatch) : false });
+// ... and of the six-hitting tuning
 const SX_VER = require('crypto').createHash('md5').update(JSON.stringify(SIXES_TUNING) + sixesPatch.toString()).digest('hex').slice(0, 8);
 // ... and Weather variety
 const WX_VER = require('crypto').createHash('md5').update(JSON.stringify(WEATHER_TUNING) + weatherPatch.toString()).digest('hex').slice(0, 8);
@@ -36,11 +35,11 @@ const KITS = SQUADS.legends.teams.flatMap((t) => KIT_FILES.map((k) => ({ entry: 
 const SQ_VER = require('crypto').createHash('md5').update(JSON.stringify(SQUADS) + applySquads.toString() + legendsPatch.toString() + renameFsh.toString() + tintFsh.toString() + fastBowlersPatch.toString()).digest('hex').slice(0, 8);
 
 const PAGE_JS = `async (NAMES, SQUADS, LIB, KITS, want) => {
-  const { applySquads, legendsPatch, renameFsh, tintFsh, FAST_BOWLERS, fastBowlersPatch, edgesPatch, EDGES_ENTRY, EDGE_TUNING, MISSES_ENTRY, MISS_TUNING, BATPAD_ENTRY, BATPAD_TUNING,
-    PITCH_ENTRY, PITCH_TUNING, pitchPatch, SIXES_ENTRY, SIXES_TUNING, sixesPatch, WEATHER_ENTRY, WEATHER_TUNING, weatherPatch } = LIB;
+  const { applySquads, legendsPatch, renameFsh, tintFsh, FAST_BOWLERS, fastBowlersPatch, edgesPatch, EDGES_ENTRY, MISSES_ENTRY, BATPAD_ENTRY, TUNINGS,
+    PITCH_ENTRY, pitchPatch, SIXES_ENTRY, SIXES_TUNING, sixesPatch, WEATHER_ENTRY, WEATHER_TUNING, weatherPatch } = LIB;
   const ENTRY = '113964e05e69ab31d264fb8f15c58e5c.cdf', REC = 360, MARK = '.names-original.json';
   // team list, kits, menu screens, kit textures (Legends); the fast-bowler list (current squads); the edge table (Realistic edges);
-  // the misses and bat-pad tables (Realistic dismissals); deliveries (Livelier pitches); six hitting (More sixes);
+  // the misses and bat-pad tables (Realistic dismissals); deliveries (Livelier pitches) (Challenge changes these four too); six hitting (More sixes);
   // weather (Weather variety)
   const EXTRA = legendsPatch('entries').concat(KITS.map((k) => k.entry), FAST_BOWLERS, EDGES_ENTRY, MISSES_ENTRY, BATPAD_ENTRY, PITCH_ENTRY, SIXES_ENTRY,
     WEATHER_ENTRY);
@@ -167,10 +166,10 @@ const PAGE_JS = `async (NAMES, SQUADS, LIB, KITS, want) => {
       continue;
     }
     const changed = n === FAST_BOWLERS ? want.squads && fastBowlersPatch(await original(...m.extra[n]), out, SQUADS)
-      : n === EDGES_ENTRY ? want.edges && edgesPatch(await original(...m.extra[n]), EDGE_TUNING)
-      : n === MISSES_ENTRY ? want.outs && edgesPatch(await original(...m.extra[n]), MISS_TUNING)
-      : n === BATPAD_ENTRY ? want.outs && edgesPatch(await original(...m.extra[n]), BATPAD_TUNING)
-      : n === PITCH_ENTRY ? want.pitch && pitchPatch(await original(...m.extra[n]), PITCH_TUNING)
+      : n === EDGES_ENTRY ? want.edges && edgesPatch(await original(...m.extra[n]), TUNINGS.edges)
+      : n === MISSES_ENTRY ? want.outs && edgesPatch(await original(...m.extra[n]), TUNINGS.misses)
+      : n === BATPAD_ENTRY ? want.outs && edgesPatch(await original(...m.extra[n]), TUNINGS.batpad)
+      : n === PITCH_ENTRY ? want.pitch && pitchPatch(await original(...m.extra[n]), TUNINGS.pitch)
       : n === SIXES_ENTRY ? want.sixes && sixesPatch(await original(...m.extra[n]), SIXES_TUNING)
       : n === WEATHER_ENTRY ? want.weather && weatherPatch(await original(...m.extra[n]), WEATHER_TUNING)
       : want.legends && legendsPatch(n, await original(...m.extra[n]), SQUADS);
@@ -198,26 +197,26 @@ const PAGE_JS = `async (NAMES, SQUADS, LIB, KITS, want) => {
   return target;
 }`;
 
-// want: 'status' | 'original' | { names, squads, legends, edges, outs, pitch, sixes, weather }. Returns the state afterwards: 'original', 'names',
+// want: 'status' | 'original' | { names, squads, legends, edges, outs, pitch, sixes, weather, challenge (0-2) }. Returns the state afterwards: 'original', 'names',
 // 'squads@<version>', 'names+squads@<version>+legends+edges@<version>+outs@<version>' and so on, 'unknown' or 'no-game'
 // (compare with stateFor). Legends teams need the current squads.
 function names(win, want) {
+  const t = typeof want === 'object' ? tunings(want) : {};
   if (typeof want === 'object') want = { names: !!want.names, squads: want.squads ? SQ_VER : false, legends: !!(want.squads && want.legends),
-    edges: want.edges ? ED_VER : false, outs: want.outs ? OUT_VER : false, pitch: want.pitch ? PI_VER : false, sixes: want.sixes ? SX_VER : false,
+    ...versions(t), sixes: want.sixes ? SX_VER : false,
     weather: want.weather ? WX_VER : false };
   const lib = `({ applySquads: ${applySquads.toString()}, legendsPatch: ${legendsPatch.toString()}, renameFsh: ${renameFsh.toString()}, tintFsh: ${tintFsh.toString()},
     FAST_BOWLERS: ${JSON.stringify(FAST_BOWLERS)}, fastBowlersPatch: ${fastBowlersPatch.toString()},
-    edgesPatch: ${edgesPatch.toString()}, EDGES_ENTRY: ${JSON.stringify(EDGES_ENTRY)}, EDGE_TUNING: ${JSON.stringify(EDGE_TUNING)},
-    MISSES_ENTRY: ${JSON.stringify(MISSES_ENTRY)}, MISS_TUNING: ${JSON.stringify(MISS_TUNING)},
-    BATPAD_ENTRY: ${JSON.stringify(BATPAD_ENTRY)}, BATPAD_TUNING: ${JSON.stringify(BATPAD_TUNING)},
-    PITCH_ENTRY: ${JSON.stringify(PITCH_ENTRY)}, PITCH_TUNING: ${JSON.stringify(PITCH_TUNING)}, pitchPatch: ${pitchPatch.toString()},
+    edgesPatch: ${edgesPatch.toString()}, EDGES_ENTRY: ${JSON.stringify(EDGES_ENTRY)}, MISSES_ENTRY: ${JSON.stringify(MISSES_ENTRY)},
+    BATPAD_ENTRY: ${JSON.stringify(BATPAD_ENTRY)}, TUNINGS: ${JSON.stringify(t)},
+    PITCH_ENTRY: ${JSON.stringify(PITCH_ENTRY)}, pitchPatch: ${pitchPatch.toString()},
     SIXES_ENTRY: ${JSON.stringify(SIXES_ENTRY)}, SIXES_TUNING: ${JSON.stringify(SIXES_TUNING)}, sixesPatch: ${sixesPatch.toString()},
     WEATHER_ENTRY: ${JSON.stringify(WEATHER_ENTRY)}, WEATHER_TUNING: ${JSON.stringify(WEATHER_TUNING)}, weatherPatch: ${weatherPatch.toString()} })`;
   return win.webContents.executeJavaScript(
     `(${PAGE_JS})(${JSON.stringify(NAMES)}, ${JSON.stringify(SQUADS)}, ${lib}, ${JSON.stringify(KITS)}, ${JSON.stringify(want)})`);
 }
-const stateFor = (want) => [want.names && 'names', want.squads && 'squads@' + SQ_VER, want.squads && want.legends && 'legends',
-  want.edges && 'edges@' + ED_VER, want.outs && 'outs@' + OUT_VER,
-  want.pitch && 'pitch@' + PI_VER, want.sixes && 'sixes@' + SX_VER, want.weather && 'weather@' + WX_VER].filter(Boolean).join('+') || 'original';
+const stateFor = (want) => { const v = versions(tunings(want)); return [want.names && 'names', want.squads && 'squads@' + SQ_VER, want.squads && want.legends && 'legends',
+  v.edges && 'edges@' + v.edges, v.outs && 'outs@' + v.outs,
+  v.pitch && 'pitch@' + v.pitch, want.sixes && 'sixes@' + SX_VER, want.weather && 'weather@' + WX_VER].filter(Boolean).join('+') || 'original'; };
 
 module.exports = { names, stateFor, COUNT: NAMES.length };

@@ -17,7 +17,8 @@ Free, no ads. If you enjoy it, please give this page a **⭐ Star** (top right) 
 **Not sure which Mac you have?** Click the Apple menu  in the top-left corner and choose **About This Mac**.
 If it says **Chip: Apple M…**, take the Apple chip version. If it says **Processor: Intel**, take the Intel version.
 
-**What you need:** macOS 12 (Monterey) or newer, or Windows 10 or 11. On Windows, the graphics card needs
+**What you need:** macOS 13 (Ventura) or newer, or Windows 10 or 11. On an older Mac, or if the newest version gives you
+trouble, use [version 1.10.6](https://github.com/udeshvirk/cricket07-desktop/releases/tag/v1.10.6). On Windows, the graphics card needs
 DirectX 12 (most PCs and laptops from 2016 onwards). About 1.5 GB of free space and an internet connection for the first launch.
 
 All versions and what changed in each: [releases page](https://github.com/udeshvirk/cricket07-desktop/releases).
@@ -77,7 +78,9 @@ The game only remembers changes you save there.
   Tendulkar, D.Dhenier for MS Dhoni). This app shows the real names for 394 players.
 - **Today's players, if you want them.** Switch on **Current squads (2026)** in Settings to play with Kohli, Bumrah,
   Root, Babar, Cummins and the rest for the 10 main teams. Switch it off for the original 2006 squads.
-- **Realistic edges, if you want a harder game.** Switch on **Realistic edges** in Settings: a mistimed shot finds the
+- **Challenge: Tough or Very tough.** Batting too easy? Choose a level in **Settings → Gameplay**: when you mistime a shot
+  you miss or edge the ball more often, and pitches are livelier for both teams. It adds to the game's own difficulty.
+- **Realistic edges.** Switch on **Realistic edges** in Settings: a mistimed shot finds the
   edge more often and a well-timed one less, for you and the CPU, in every format.
 - **Realistic dismissals.** Switch on **Realistic dismissals** in Settings: a mistimed shot is beaten more often, so
   batters (you and the CPU) are bowled, LBW or caught off bat and pad more, and a well-timed shot less.
